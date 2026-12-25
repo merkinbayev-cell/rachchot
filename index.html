@@ -359,35 +359,63 @@ function vAdmin() {
 
 /* ---------- jonli o'yin ---------- */
 const INIT = (tg && tg.initData) || "";
-let L = {st: null, ev: [], last: 0, timer: null, fail: 0, drafts: {}, flash: {}, sending: false};
+let L = {st: null, ev: [], last: 0, timer: null, fail: 0, drafts: {}, flash: {}, sending: false, es: null, img: {}};
+const MODE = () => (D.fb ? "fb" : D.api ? "api" : "");
 function api(path) { return D.api.replace(/\/$/, "") + path; }
 function stopLive() { if (L.timer) { clearTimeout(L.timer); L.timer = null; } }
+function gotState(st, replaceEvents) {
+  const prevOpen = L.st ? (L.st.open || []).map(x => x.id).join(",") : null;
+  st.open = st.open || []; st.recent = st.recent || []; st.scores = st.scores || []; st.events = st.events || [];
+  L.st = st; L.fail = 0;
+  if (replaceEvents) L.ev = st.events;
+  else if (st.events.length) { L.ev = L.ev.concat(st.events).slice(-400); L.last = st.last; }
+  const nowOpen = st.open.map(x => x.id).join(",");
+  if (prevOpen !== null && nowOpen !== prevOpen) haptic("warning");
+  drawLive();
+}
+function startFb() {
+  if (L.es) return;
+  L.es = new EventSource(D.fb.replace(/\/$/, "") + "/state.json");
+  L.es.addEventListener("put", (ev) => {
+    try { const m = JSON.parse(ev.data); if (m.path === "/" && m.data) gotState(m.data, true); } catch (e) {}
+  });
+  L.es.onerror = () => { L.fail = 1; drawLive(); };
+  L.es.onopen = () => { L.fail = 0; };
+}
 async function poll() {
   stopLive();
-  if (TAB !== "jonli") return;
+  if (TAB !== "jonli" || MODE() !== "api") return;
   try {
     const r = await fetch(api("/api/state?since=" + L.last + "&init=" + encodeURIComponent(INIT)), {cache: "no-store"});
-    const st = await r.json();
-    const prevOpen = L.st ? L.st.open.map(x => x.id).join(",") : null;
-    L.st = st; L.fail = 0;
-    if (st.events && st.events.length) { L.ev = L.ev.concat(st.events).slice(-400); L.last = st.last; }
-    const nowOpen = st.open.map(x => x.id).join(",");
-    if (prevOpen !== null && nowOpen !== prevOpen) haptic("warning");
-    drawLive();
+    gotState(await r.json(), false);
   } catch (e) { L.fail++; drawLive(); }
   L.timer = setTimeout(poll, L.fail ? Math.min(15000, 3000 * L.fail) : 2500);
 }
 function vJonli() {
-  if (!D.api) { $("#main").innerHTML = `<div class="empty">🔴 Jonli o'yin hozir ishlamayapti (bot o'chiq bo'lishi mumkin).<br><br>Savollar guruhda davom etadi.</div>`; return; }
-  if (!L.st) $("#main").innerHTML = `<div class="empty">Ulanmoqda…</div>`;
-  poll();
+  if (!MODE()) { $("#main").innerHTML = `<div class="empty">🔴 Jonli o'yin hozir ishlamayapti (bot o'chiq bo'lishi mumkin).<br><br>Savollar guruhda davom etadi.</div>`; return; }
+  if (!L.st) $("#main").innerHTML = `<div class="empty">Ulanmoqda…</div>`; else drawLive();
+  if (MODE() === "fb") startFb(); else poll();
 }
-function mm(sec) { const m = Math.max(0, Math.round(sec / 60)); return m + " daq"; }
+function mm(sec) { return Math.max(0, Math.round(sec / 60)) + " daq"; }
+function src(p) {
+  if (!p) return "";
+  if (!p.startsWith("fb:")) return api(p);
+  const [, gid, k] = p.split(":");
+  const c = L.img[gid];
+  if (c && c !== "loading") return c[+k] ? "data:image/jpeg;base64," + c[+k] : "";
+  if (!c) {
+    L.img[gid] = "loading";
+    fetch(D.fb.replace(/\/$/, "") + "/img/" + gid + ".json").then(r => r.json()).then(arr => {
+      L.img[gid] = arr || []; drawLive();
+    }).catch(() => { delete L.img[gid]; });
+  }
+  return "";
+}
+function imgTag(p, cls) { const s = src(p); return s ? `<img ${cls || ""} src="${esc(s)}" alt="">` : `<div class="th" style="aspect-ratio:4/3;max-width:100%"></div>`; }
 function bubbles(id) {
-  const me = ME ? (ME.first_name || "") : null;
   return L.ev.filter(e => e.item === id && e.k === "a").slice(-30).map(e => {
     const icon = e.v === "ok" ? "✅" : e.v === "near" ? "👀" : "👎";
-    const mine = L.st && L.st.me && e.name === L.st.me;
+    const mine = ME && e.uid ? e.uid === ME.id : (L.st && L.st.me && e.name === L.st.me);
     return `<div class="bub${mine ? " mine" : ""}${e.v === "ok" ? " ok" : ""}"><div class="who">${esc(e.name)}${e.app ? " 📱" : ""}</div>${esc(e.text)} ${icon}</div>`;
   }).join("");
 }
@@ -397,11 +425,11 @@ function drawLive() {
   if (!st) { $("#main").innerHTML = `<div class="empty">${L.fail ? "🔴 Botga ulanib bo'lmadi. Bot ishlayotganini tekshiring." : "Ulanmoqda…"}</div>`; return; }
   const ae = document.activeElement, focusId = ae && ae.dataset ? ae.dataset.in : null;
   document.querySelectorAll("input[data-in]").forEach(i => L.drafts[i.dataset.in] = i.value);
-  const now = st.now;
+  const now = MODE() === "fb" ? Math.floor(Date.now() / 1000) : st.now;
   const chips = st.scores.length ? `<div class="chips">${st.scores.map((e, i) => `<div class="chip">${MED[i] || ""}${esc(e.name)}<b>${e.ball}</b></div>`).join("")}</div>` : "";
   const open = st.open.map(q => `
     <div class="card lq"><div class="qh"><h2>${q.n}. ${esc(q.title)}</h2><span class="tm">⏱ ${mm(st.limit_min * 60 - (now - q.t))} qoldi</span></div>
-      ${q.photos.length ? `<div class="pics">${q.photos.map(p => `<img src="${esc(api(p))}" alt="">`).join("")}</div>` : ""}
+      ${(q.photos || []).length ? `<div class="pics">${q.photos.map(p => imgTag(p)).join("")}</div>` : ""}
       <p class="qt">${esc(q.text)}</p>
       <div class="feed" id="feed${q.id}">${bubbles(q.id)}</div>
       ${INIT ? `<div class="sendrow"><input class="ans-in" data-in="${q.id}" placeholder="Javobingiz…" autocomplete="off" enterkeyhint="send"><button class="btn" data-send="${q.id}">➤</button></div>`
@@ -410,7 +438,7 @@ function drawLive() {
   const none = !st.open.length ? `<div class="card" style="text-align:center"><div class="muted" style="margin-bottom:6px">Hozir ochiq savol yo'q</div>
       ${st.can_savol && INIT ? `<button class="btn" id="lsavol">➕ Yangi savol chaqirish</button>` : `<div class="muted">${esc(st.count >= st.size ? "Raund tugadi — reyting guruhda." : (st.why || ""))}</div>`}</div>` : "";
   const more = st.open.length && st.can_savol && INIT ? `<button class="btn sec" id="lsavol">➕ Yana savol chaqirish</button>` : "";
-  const recent = st.recent.length ? `<div class="card"><h2>Oxirgi javoblar</h2>${st.recent.map(r => `<div class="rc">${r.photo ? `<img src="${esc(api(r.photo))}" alt="">` : ""}<div class="t"><b>${r.n}. ${esc(r.short)}</b><small>${r.status === "found" ? "✅ " + esc(r.solver) : "❌ topilmadi"}</small></div></div>`).join("")}</div>` : "";
+  const recent = st.recent.length ? `<div class="card"><h2>Oxirgi javoblar</h2>${st.recent.map(r => `<div class="rc">${r.photo && src(r.photo) ? `<img src="${esc(src(r.photo))}" alt="">` : ""}<div class="t"><b>${r.n}. ${esc(r.short)}</b><small>${r.status === "found" ? "✅ " + esc(r.solver) : "❌ topilmadi"}</small></div></div>`).join("")}</div>` : "";
   $("#main").innerHTML = `<div class="live-top"><b>${esc(st.label)} · ${st.count}/${st.size}</b><span class="st"><span class="dot${L.fail ? " off" : ""}"></span>${L.fail ? "aloqa uzildi" : "jonli"}</span></div>${chips}${open}${none}${more}${recent}`;
   document.querySelectorAll("input[data-in]").forEach(i => {
     i.value = L.drafts[i.dataset.in] || "";
@@ -421,33 +449,43 @@ function drawLive() {
   st.open.forEach(q => { const f = $("#feed" + q.id); if (f) f.scrollTop = f.scrollHeight; });
   const sv = $("#lsavol"); if (sv) sv.onclick = callSavol;
 }
-async function post(path, body) {
-  const r = await fetch(api(path), {method: "POST", headers: {"Content-Type": "text/plain"}, body: JSON.stringify(Object.assign({init: INIT}, body))});
-  return r.json();
+async function request(type, body) {
+  if (MODE() === "api") {
+    const r = await fetch(api(type === "savol" ? "/api/savol" : "/api/answer"), {method: "POST", headers: {"Content-Type": "text/plain"},
+      body: JSON.stringify(Object.assign({init: INIT}, body))});
+    return r.json();
+  }
+  const base = D.fb.replace(/\/$/, "");
+  const r = await fetch(base + "/answers.json", {method: "POST", body: JSON.stringify(Object.assign({type, init: INIT}, body))});
+  const {name} = await r.json();
+  for (let i = 0; i < 24; i++) {
+    await new Promise(ok => setTimeout(ok, i < 6 ? 500 : 1000));
+    const res = await fetch(base + "/results/" + name + ".json", {cache: "no-store"}).then(x => x.json());
+    if (res) return res;
+  }
+  return {v: "err", e: "Bot javob bermadi — u o'chiq bo'lishi mumkin"};
 }
 async function sendAns(id) {
   const inp = document.querySelector(`input[data-in="${id}"]`); if (!inp || L.sending) return;
   const text = inp.value.trim(); if (!text) return;
-  L.sending = true;
+  L.sending = true; L.flash[id] = "⏳"; L.drafts[id] = text; drawLive();
   try {
-    const r = await post("/api/answer", {id, text});
-    const msg = {ok: "✅ To'g'ri! Ball sizniki 🎉", near: "👀 Yaqin keldingiz", no: "👎 Noto'g'ri", late: "😴 Kech qoldingiz" + (r.solver ? " — " + r.solver + " topdi" : "")}[r.v] || (r.e || "");
-    L.flash[id] = msg;
+    const r = await request("answer", {item: id, id, text});
+    L.flash[id] = {ok: "✅ To'g'ri! Ball sizniki 🎉", near: "👀 Yaqin keldingiz", no: "👎 Noto'g'ri", late: "😴 Kech qoldingiz" + (r.solver ? " — " + r.solver + " topdi" : "")}[r.v] || (r.e || "");
     haptic(r.v === "ok" ? "success" : r.v === "near" ? "warning" : "error");
-    if (r.v !== "near") L.drafts[id] = "";
-    else L.drafts[id] = text;
+    L.drafts[id] = r.v === "near" || r.v === "err" ? text : "";
     if (r.v === "ok" && tg && tg.showPopup) tg.showPopup({title: "✅ To'g'ri!", message: (r.explanation || "").replace(/<[^>]+>/g, "").slice(0, 250)});
   } catch (e) { L.flash[id] = "Yuborilmadi, qayta urinib ko'ring"; }
   L.sending = false;
-  poll();
+  drawLive(); if (MODE() === "api") poll();
 }
 async function callSavol() {
   try {
-    const r = await post("/api/savol", {});
-    if (!r.ok) tg && tg.showAlert ? tg.showAlert(r.why || r.e || "Hozir mumkin emas") : alert(r.why || r.e);
+    const r = await request("savol", {});
+    if (!r.ok) { const m = r.why || r.e || "Hozir mumkin emas"; tg && tg.showAlert ? tg.showAlert(m) : alert(m); }
     else haptic("success");
   } catch (e) {}
-  poll();
+  if (MODE() === "api") poll();
 }
 
 /* ---------- ishga tushirish ---------- */
@@ -456,7 +494,7 @@ fetch("data.json?t=" + Date.now()).then(r => r.json()).then(d => {
   const t = new Date(d.updated * 1000);
   $("#sub").textContent = "Viktorina · yangilangan " + t.toLocaleDateString("uz") + " " + t.toTimeString().slice(0, 5);
   if (ADMIN_MODE && isAdmin()) TAB = "admin";
-  else if (!d.api) TAB = "reyting";
+  else if (!d.api && !d.fb) TAB = "reyting";
   render();
 }).catch(() => { $("#sub").textContent = "Ma'lumot yuklanmadi"; $("#main").innerHTML = `<div class="empty">Ma'lumot hali yuklanmagan. Birozdan keyin qayta oching.</div>`; });
 </script>
