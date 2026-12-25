@@ -438,11 +438,14 @@ function src(p) {
   if (!p.startsWith("fb:")) return api(p);
   const [, gid, k] = p.split(":");
   const c = L.img[gid];
-  if (c && c !== "loading") return c[+k] ? "data:image/jpeg;base64," + c[+k] : "";
+  if (c && c !== "loading") return c[+k] || "";
   if (!c) {
     L.img[gid] = "loading";
     fetch(D.fb.replace(/\/$/, "") + "/img/" + gid + ".json").then(r => r.json()).then(arr => {
-      L.img[gid] = arr || []; drawLive();
+      L.img[gid] = (arr || []).map(b64 => {   // bir marta Blob URL ga aylantiriladi — qayta chizishda tez
+        try { const s = atob(b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
+              return URL.createObjectURL(new Blob([u], {type: "image/jpeg"})); } catch (e) { return ""; } });
+      drawLive();
     }).catch(() => { delete L.img[gid]; });
   }
   return "";
@@ -477,6 +480,7 @@ function chatHtml() {
       out.push({t: e.t, html: `<div class="sysm">❓ ${esc(e.n + ". " + (e.title || ""))} — savol berildi ${hhmm(e.t)}</div>`});
     }
   }
+  for (const p of (L.pend || [])) out.push({t: 9e12, html: `<div class="msg me"><div class="mb">${esc(p.text)} ⏳</div></div>`});
   out.sort((a, b) => b.t - a.t);   // eng yangisi tepada
   const top = st.open.map(q => `<div class="qcard">${questionMsg(q.id, q.n, q.title, q.text, (q.photos || []).length, true)}</div>`).join("");
   return top + (out.length ? out.map(x => x.html).join("") : `<div class="sysm">Hali javob yozilmadi — birinchi bo'ling!</div>`);
@@ -505,9 +509,11 @@ function drawLive() {
   const chips = st.scores.length ? `<div class="chips">${st.scores.map((e, i) => `<div class="chip">${MED[i] || ""}${esc(e.name)}<b>${e.ball}</b></div>`).join("")}</div>` : "";
   const canQ = st.can_savol && INIT;
   const on = st.online || [];
-  $("#lhead").innerHTML = `<div class="live-top"><b>${esc(st.label.replace(/^.*· /, ""))} · ${st.count}/${st.size}${on.length ? `<span class="on" title="${esc(on.join(", "))}">🟢 ${on.length} onlayn</span>` : ""}</b><span class="st"><span class="dot${L.fail ? " off" : ""}"></span>${L.fail ? "aloqa uzildi" : "jonli"}${canQ ? ` &nbsp;<button class="btn sm" id="lsavol">➕ Savol</button>` : ""}</span></div>`;
+  const headHtml = `<div class="live-top"><b>${esc(st.label.replace(/^.*· /, ""))} · ${st.count}/${st.size}${on.length ? `<span class="on" title="${esc(on.join(", "))}">🟢 ${on.length} onlayn</span>` : ""}</b><span class="st"><span class="dot${L.fail ? " off" : ""}"></span>${L.fail ? "aloqa uzildi" : "jonli"}${canQ ? ` &nbsp;<button class="btn sm" id="lsavol">➕ Savol</button>` : ""}</span></div>`;
+  if (L.headHtml !== headHtml || !$("#lhead").firstChild) { $("#lhead").innerHTML = headHtml; L.headHtml = headHtml; }
   const ch = $("#chat"), atBottom = window.innerHeight + window.scrollY >= document.body.scrollHeight - 120;
-  ch.innerHTML = chatHtml() + (!st.open.length ? `<div class="sysm">${esc(st.count >= st.size ? "Raund tugadi — reyting guruhda 🏆" : canQ ? "Ochiq savol yo'q — ➕ Savol tugmasini bosing" : (st.why || "Ochiq savol yo'q"))}</div>` : "");
+  const chatH = chatHtml() + (!st.open.length ? `<div class="sysm">${esc(st.count >= st.size ? "Raund tugadi — reyting guruhda 🏆" : canQ ? "Ochiq savol yo'q — ➕ Savol tugmasini bosing" : (st.why || "Ochiq savol yo'q"))}</div>` : "");
+  if (L.chatH !== chatH || !ch.firstChild) { ch.innerHTML = chatH; L.chatH = chatH; }
   if (!st.open.some(q => q.id === TARGET)) TARGET = st.open.length ? st.open[st.open.length - 1].id : null;
   const tg_ = $("#tgt");
   if (tg_) {
@@ -529,6 +535,13 @@ async function request(type, body) {
   const base = D.fb.replace(/\/$/, "");
   const r = await fetch(base + "/answers.json", {method: "POST", body: JSON.stringify(Object.assign({type, init: INIT}, body))});
   const {name} = await r.json();
+  const viaStream = await new Promise(ok => {   // natijani oqim orqali darhol olish
+    let es; const tm = setTimeout(() => { try { es.close(); } catch (e) {} ok(null); }, 15000);
+    try { es = new EventSource(base + "/results/" + name + ".json"); } catch (e) { clearTimeout(tm); return ok(null); }
+    es.addEventListener("put", ev => { try { const m = JSON.parse(ev.data); if (m.data) { clearTimeout(tm); es.close(); ok(m.data); } } catch (e) {} });
+    es.onerror = () => { clearTimeout(tm); es.close(); ok(null); };
+  });
+  if (viaStream) return viaStream;
   for (let i = 0; i < 24; i++) {
     await new Promise(ok => setTimeout(ok, i < 6 ? 500 : 1000));
     const res = await fetch(base + "/results/" + name + ".json", {cache: "no-store"}).then(x => x.json());
@@ -540,7 +553,8 @@ async function sendAns() {
   const inp = $("#cin"); if (!inp || L.sending || TARGET === null) return;
   const text = inp.value.trim(); if (!text) return;
   const id = TARGET;
-  L.sending = true; inp.value = ""; inp.placeholder = "⏳ yuborilmoqda…";
+  L.sending = true; inp.value = ""; inp.placeholder = "⏳ tekshirilmoqda…";
+  const pend = {text}; (L.pend = L.pend || []).push(pend); L.scrollOnce = true; drawLive();
   try {
     const r = await request("answer", {item: id, id, text});
     haptic(r.v === "ok" ? "success" : r.v === "near" ? "warning" : "error");
@@ -550,6 +564,7 @@ async function sendAns() {
     else inp.placeholder = r.v === "ok" ? "✅ To'g'ri! Keyingi savolni kuting…" : "Javob yozing…";
     if (r.v === "err") inp.value = text;
   } catch (e) { inp.value = text; inp.placeholder = "Yuborilmadi, qayta urinib ko'ring"; }
+  L.pend = (L.pend || []).filter(x => x !== pend);
   L.sending = false; L.scrollOnce = true;
   if (MODE() === "api") poll(); else drawLive();
 }
