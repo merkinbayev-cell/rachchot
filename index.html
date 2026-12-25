@@ -170,6 +170,8 @@ function fuzzyIn(kw, t) {
 }
 const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 function isCorrect(text, answers, fuzzy) {
+  for (const a of answers || []) if (a.includes("&") && a.split("&").every(g => isCorrect(text, g.split("|"), fuzzy))) return true;
+  answers = (answers || []).filter(a => !a.includes("&"));
   const t = " " + norm(text) + " ";
   for (let a of answers || []) {
     const whole = a.startsWith("="); a = norm(a.replace(/^=+/, "")); if (!a) continue;
@@ -393,8 +395,13 @@ function gotState(st, replaceEvents) {
   if (prevOpen !== null && nowOpen !== prevOpen) haptic("warning");
   drawLive();
 }
+function ping() {
+  if (!INIT || MODE() !== "fb") return;
+  fetch(D.fb.replace(/\/$/, "") + "/answers.json", {method: "POST", body: JSON.stringify({type: "ping", init: INIT})}).catch(() => {});
+}
 function startFb() {
   if (L.es) return;
+  ping(); setInterval(ping, 25000);
   L.es = new EventSource(D.fb.replace(/\/$/, "") + "/state.json");
   L.es.addEventListener("put", (ev) => {
     try { const m = JSON.parse(ev.data); if (m.path === "/" && m.data) gotState(m.data, true); } catch (e) {}
@@ -483,7 +490,8 @@ function drawLive() {
   }
   const chips = st.scores.length ? `<div class="chips">${st.scores.map((e, i) => `<div class="chip">${MED[i] || ""}${esc(e.name)}<b>${e.ball}</b></div>`).join("")}</div>` : "";
   const canQ = st.can_savol && INIT;
-  $("#lhead").innerHTML = `<div class="live-top"><b>${esc(st.label)} · ${st.count}/${st.size}</b><span class="st"><span class="dot${L.fail ? " off" : ""}"></span>${L.fail ? "aloqa uzildi" : "jonli"}${canQ ? ` &nbsp;<button class="btn sm" id="lsavol">➕ Savol</button>` : ""}</span></div>${chips}`;
+  const on = st.online || [];
+  $("#lhead").innerHTML = `<div class="live-top"><b>${esc(st.label)} · ${st.count}/${st.size}</b><span class="st"><span class="dot${L.fail ? " off" : ""}"></span>${L.fail ? "aloqa uzildi" : "jonli"}${canQ ? ` &nbsp;<button class="btn sm" id="lsavol">➕ Savol</button>` : ""}</span></div>${on.length ? `<div class="muted" style="margin:-4px 0 6px">🟢 Onlayn (${on.length}): ${esc(on.join(", "))}</div>` : ""}${chips}`;
   const ch = $("#chat"), atBottom = window.innerHeight + window.scrollY >= document.body.scrollHeight - 120;
   ch.innerHTML = chatHtml() + (!st.open.length ? `<div class="sysm">${esc(st.count >= st.size ? "Raund tugadi — reyting guruhda 🏆" : canQ ? "Ochiq savol yo'q — ➕ Savol tugmasini bosing" : (st.why || "Ochiq savol yo'q"))}</div>` : "");
   if (!st.open.some(q => q.id === TARGET)) TARGET = st.open.length ? st.open[st.open.length - 1].id : null;
