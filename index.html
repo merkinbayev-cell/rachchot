@@ -391,7 +391,7 @@ function vAdmin() {
   const html = `
     <div class="note">Tugma bosilganda buyruq botga yuboriladi — mini app yopilmaydi, natija shu yerda ko'rinadi.</div>
     <div class="card adm"><h2>Joriy raund · ${curItems.length}/10</h2>
-      <div class="btns"><button class="btn" id="a_savol">➕ Savol berish</button><button class="btn sec" id="a_mund">📌 Mundarija</button></div>
+      <div class="btns"><button class="btn" id="a_savol">${open.length ? "⏭ Keyingi savol" : "➕ Savol berish"}</button><button class="btn sec" id="a_mund">📌 Mundarija</button></div>
       ${open.length ? open.map(x => `<div class="it"><div class="t">${x.n}. ${esc(x.title)}<small>❓ ochiq</small></div>
         <button class="btn sm" data-j="${x.n}">Javob</button><button class="btn sm sec" data-x="${x.n}">❌</button></div>`).join("") : `<div class="muted" style="margin-top:10px">Ochiq savol yo'q</div>`}
       <button class="btn sec" id="a_yak">🏁 Raundni yakunlash</button></div>
@@ -400,7 +400,9 @@ function vAdmin() {
     </div>`;
   if (L.admHtml === html && $("#a_savol")) return;
   L.admHtml = html; $("#main").innerHTML = html;
-  $("#a_savol").onclick = () => send("savol");
+  $("#a_savol").onclick = () => open.length
+    ? send("keyingi", [], "Ochiq savol javobi bilan yopilib, keyingi savol chiqsinmi?")
+    : send("savol");
   $("#a_mund").onclick = () => send("mundarija");
   $("#a_yak").onclick = () => send("yakunla", [], "Raundni hozir yakunlab, reyting chiqarilsinmi?");
   $("#main").querySelectorAll("[data-j]").forEach(b => b.onclick = () => send("javob", [b.dataset.j], b.dataset.j + "-savol javobi e'lon qilinsinmi?"));
