@@ -78,6 +78,29 @@ input.ans-in{width:100%;border:1px solid var(--sep);background:var(--bg2);color:
 .adm .it .t{flex:1;min-width:0}
 .adm .it .t small{color:var(--hint);display:block;font-size:12px}
 .note{font-size:12.5px;color:var(--hint);background:var(--bg2);border-radius:10px;padding:8px 10px;margin-bottom:10px}
+.live-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.live-top .st{font-size:12.5px;color:var(--hint)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);margin-right:5px;animation:pulse 1.6s infinite}
+.dot.off{background:var(--bad);animation:none}
+@keyframes pulse{50%{opacity:.35}}
+.chips{display:flex;gap:6px;overflow-x:auto;margin-bottom:10px;padding-bottom:2px}
+.chip{flex:none;background:var(--card);border-radius:20px;padding:5px 10px;font-size:12.5px}
+.chip b{margin-left:4px}
+.lq .qh{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.lq .qh .tm{font-size:12px;color:var(--hint);white-space:nowrap}
+.feed{margin:8px 0;display:flex;flex-direction:column;gap:5px;max-height:260px;overflow-y:auto}
+.bub{align-self:flex-start;max-width:88%;background:var(--bg2);border-radius:14px 14px 14px 4px;padding:6px 10px;font-size:14px}
+.bub.mine{align-self:flex-end;background:color-mix(in srgb,var(--btn) 18%,var(--bg2));border-radius:14px 14px 4px 14px}
+.bub .who{font-size:11.5px;color:var(--link);font-weight:600}
+.bub.ok{outline:2px solid var(--ok)}
+.sendrow{display:flex;gap:8px}
+.sendrow input{flex:1}
+.sendrow .btn{width:auto;margin:0;padding:0 16px}
+.flash{font-weight:700;margin-top:6px;min-height:20px}
+.rc{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--sep)}
+.rc:first-child{border-top:0}
+.rc img{width:46px;height:46px;object-fit:cover;border-radius:9px;flex:none}
+.rc .t{flex:1;min-width:0}.rc .t small{display:block;color:var(--hint);font-size:12px}
 </style>
 </head>
 <body>
@@ -91,7 +114,7 @@ try { tg && (tg.ready(), tg.expand()); } catch (e) {}
 const ME = (tg && tg.initDataUnsafe && tg.initDataUnsafe.user) || null;
 const MYKEY = ME ? String(ME.username || ME.id).toLowerCase() : null;
 const ADMIN_MODE = new URLSearchParams(location.search).has("admin");
-let D = null, TAB = "reyting", RSEG = "all";
+let D = null, TAB = "jonli", RSEG = "all";
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const haptic = (t) => { try { tg.HapticFeedback.notificationOccurred(t); } catch (e) {} };
@@ -184,7 +207,7 @@ function roundWins() {
 }
 
 /* ---------- ko'rinishlar ---------- */
-const TABS = [["reyting", "🏆", "Reyting"], ["arxiv", "🗂", "Arxiv"], ["mashq", "🎯", "Mashq"]];
+const TABS = [["jonli", "🔴", "Jonli"], ["reyting", "🏆", "Reyting"], ["arxiv", "🗂", "Arxiv"], ["mashq", "🎯", "Mashq"]];
 function isAdmin() { return D && (ADMIN_MODE || (MYKEY && MYKEY === D.admin)); }
 function drawNav() {
   const tabs = TABS.concat(isAdmin() ? [["admin", "🛠", "Admin"]] : []);
@@ -194,7 +217,8 @@ function drawNav() {
 }
 function render() {
   drawNav();
-  ({reyting: vReyting, arxiv: vArxiv, mashq: vMashq, admin: vAdmin}[TAB] || vReyting)();
+  if (TAB !== "jonli") stopLive();
+  ({jonli: vJonli, reyting: vReyting, arxiv: vArxiv, mashq: vMashq, admin: vAdmin}[TAB] || vReyting)();
 }
 const MED = ["🥇", "🥈", "🥉"];
 function rows(list, max) {
@@ -332,12 +356,107 @@ function vAdmin() {
   $("#main").querySelectorAll("[data-p]").forEach(b => b.onclick = () => send("tanla", [b.dataset.p]));
 }
 
+
+/* ---------- jonli o'yin ---------- */
+const INIT = (tg && tg.initData) || "";
+let L = {st: null, ev: [], last: 0, timer: null, fail: 0, drafts: {}, flash: {}, sending: false};
+function api(path) { return D.api.replace(/\/$/, "") + path; }
+function stopLive() { if (L.timer) { clearTimeout(L.timer); L.timer = null; } }
+async function poll() {
+  stopLive();
+  if (TAB !== "jonli") return;
+  try {
+    const r = await fetch(api("/api/state?since=" + L.last + "&init=" + encodeURIComponent(INIT)), {cache: "no-store"});
+    const st = await r.json();
+    const prevOpen = L.st ? L.st.open.map(x => x.id).join(",") : null;
+    L.st = st; L.fail = 0;
+    if (st.events && st.events.length) { L.ev = L.ev.concat(st.events).slice(-400); L.last = st.last; }
+    const nowOpen = st.open.map(x => x.id).join(",");
+    if (prevOpen !== null && nowOpen !== prevOpen) haptic("warning");
+    drawLive();
+  } catch (e) { L.fail++; drawLive(); }
+  L.timer = setTimeout(poll, L.fail ? Math.min(15000, 3000 * L.fail) : 2500);
+}
+function vJonli() {
+  if (!D.api) { $("#main").innerHTML = `<div class="empty">🔴 Jonli o'yin hozir ishlamayapti (bot o'chiq bo'lishi mumkin).<br><br>Savollar guruhda davom etadi.</div>`; return; }
+  if (!L.st) $("#main").innerHTML = `<div class="empty">Ulanmoqda…</div>`;
+  poll();
+}
+function mm(sec) { const m = Math.max(0, Math.round(sec / 60)); return m + " daq"; }
+function bubbles(id) {
+  const me = ME ? (ME.first_name || "") : null;
+  return L.ev.filter(e => e.item === id && e.k === "a").slice(-30).map(e => {
+    const icon = e.v === "ok" ? "✅" : e.v === "near" ? "👀" : "👎";
+    const mine = L.st && L.st.me && e.name === L.st.me;
+    return `<div class="bub${mine ? " mine" : ""}${e.v === "ok" ? " ok" : ""}"><div class="who">${esc(e.name)}${e.app ? " 📱" : ""}</div>${esc(e.text)} ${icon}</div>`;
+  }).join("");
+}
+function drawLive() {
+  if (TAB !== "jonli") return;
+  const st = L.st;
+  if (!st) { $("#main").innerHTML = `<div class="empty">${L.fail ? "🔴 Botga ulanib bo'lmadi. Bot ishlayotganini tekshiring." : "Ulanmoqda…"}</div>`; return; }
+  const ae = document.activeElement, focusId = ae && ae.dataset ? ae.dataset.in : null;
+  document.querySelectorAll("input[data-in]").forEach(i => L.drafts[i.dataset.in] = i.value);
+  const now = st.now;
+  const chips = st.scores.length ? `<div class="chips">${st.scores.map((e, i) => `<div class="chip">${MED[i] || ""}${esc(e.name)}<b>${e.ball}</b></div>`).join("")}</div>` : "";
+  const open = st.open.map(q => `
+    <div class="card lq"><div class="qh"><h2>${q.n}. ${esc(q.title)}</h2><span class="tm">⏱ ${mm(st.limit_min * 60 - (now - q.t))} qoldi</span></div>
+      ${q.photos.length ? `<div class="pics">${q.photos.map(p => `<img src="${esc(api(p))}" alt="">`).join("")}</div>` : ""}
+      <p class="qt">${esc(q.text)}</p>
+      <div class="feed" id="feed${q.id}">${bubbles(q.id)}</div>
+      ${INIT ? `<div class="sendrow"><input class="ans-in" data-in="${q.id}" placeholder="Javobingiz…" autocomplete="off" enterkeyhint="send"><button class="btn" data-send="${q.id}">➤</button></div>`
+             : `<div class="muted">Javob yozish uchun mini appni Telegram ichida oching.</div>`}
+      <div class="flash" id="fl${q.id}">${L.flash[q.id] || ""}</div></div>`).join("");
+  const none = !st.open.length ? `<div class="card" style="text-align:center"><div class="muted" style="margin-bottom:6px">Hozir ochiq savol yo'q</div>
+      ${st.can_savol && INIT ? `<button class="btn" id="lsavol">➕ Yangi savol chaqirish</button>` : `<div class="muted">${esc(st.count >= st.size ? "Raund tugadi — reyting guruhda." : (st.why || ""))}</div>`}</div>` : "";
+  const more = st.open.length && st.can_savol && INIT ? `<button class="btn sec" id="lsavol">➕ Yana savol chaqirish</button>` : "";
+  const recent = st.recent.length ? `<div class="card"><h2>Oxirgi javoblar</h2>${st.recent.map(r => `<div class="rc">${r.photo ? `<img src="${esc(api(r.photo))}" alt="">` : ""}<div class="t"><b>${r.n}. ${esc(r.short)}</b><small>${r.status === "found" ? "✅ " + esc(r.solver) : "❌ topilmadi"}</small></div></div>`).join("")}</div>` : "";
+  $("#main").innerHTML = `<div class="live-top"><b>${esc(st.label)} · ${st.count}/${st.size}</b><span class="st"><span class="dot${L.fail ? " off" : ""}"></span>${L.fail ? "aloqa uzildi" : "jonli"}</span></div>${chips}${open}${none}${more}${recent}`;
+  document.querySelectorAll("input[data-in]").forEach(i => {
+    i.value = L.drafts[i.dataset.in] || "";
+    i.onkeydown = (e) => { if (e.key === "Enter") sendAns(+i.dataset.in); };
+    if (focusId === i.dataset.in) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
+  });
+  document.querySelectorAll("[data-send]").forEach(b => b.onclick = () => sendAns(+b.dataset.send));
+  st.open.forEach(q => { const f = $("#feed" + q.id); if (f) f.scrollTop = f.scrollHeight; });
+  const sv = $("#lsavol"); if (sv) sv.onclick = callSavol;
+}
+async function post(path, body) {
+  const r = await fetch(api(path), {method: "POST", headers: {"Content-Type": "text/plain"}, body: JSON.stringify(Object.assign({init: INIT}, body))});
+  return r.json();
+}
+async function sendAns(id) {
+  const inp = document.querySelector(`input[data-in="${id}"]`); if (!inp || L.sending) return;
+  const text = inp.value.trim(); if (!text) return;
+  L.sending = true;
+  try {
+    const r = await post("/api/answer", {id, text});
+    const msg = {ok: "✅ To'g'ri! Ball sizniki 🎉", near: "👀 Yaqin keldingiz", no: "👎 Noto'g'ri", late: "😴 Kech qoldingiz" + (r.solver ? " — " + r.solver + " topdi" : "")}[r.v] || (r.e || "");
+    L.flash[id] = msg;
+    haptic(r.v === "ok" ? "success" : r.v === "near" ? "warning" : "error");
+    if (r.v !== "near") L.drafts[id] = "";
+    else L.drafts[id] = text;
+    if (r.v === "ok" && tg && tg.showPopup) tg.showPopup({title: "✅ To'g'ri!", message: (r.explanation || "").replace(/<[^>]+>/g, "").slice(0, 250)});
+  } catch (e) { L.flash[id] = "Yuborilmadi, qayta urinib ko'ring"; }
+  L.sending = false;
+  poll();
+}
+async function callSavol() {
+  try {
+    const r = await post("/api/savol", {});
+    if (!r.ok) tg && tg.showAlert ? tg.showAlert(r.why || r.e || "Hozir mumkin emas") : alert(r.why || r.e);
+    else haptic("success");
+  } catch (e) {}
+  poll();
+}
+
 /* ---------- ishga tushirish ---------- */
 fetch("data.json?t=" + Date.now()).then(r => r.json()).then(d => {
   D = d;
   const t = new Date(d.updated * 1000);
   $("#sub").textContent = "Viktorina · yangilangan " + t.toLocaleDateString("uz") + " " + t.toTimeString().slice(0, 5);
   if (ADMIN_MODE && isAdmin()) TAB = "admin";
+  else if (!d.api) TAB = "reyting";
   render();
 }).catch(() => { $("#sub").textContent = "Ma'lumot yuklanmadi"; $("#main").innerHTML = `<div class="empty">Ma'lumot hali yuklanmagan. Birozdan keyin qayta oching.</div>`; });
 </script>
