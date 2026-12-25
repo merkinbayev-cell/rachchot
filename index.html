@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Раччўт</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{
+  --bg:var(--tg-theme-bg-color,#ffffff);
+  --bg2:var(--tg-theme-secondary-bg-color,#f1f3f6);
+  --text:var(--tg-theme-text-color,#111827);
+  --hint:var(--tg-theme-hint-color,#8a94a3);
+  --link:var(--tg-theme-link-color,#2a7fd4);
+  --btn:var(--tg-theme-button-color,#2a7fd4);
+  --btntext:var(--tg-theme-button-text-color,#ffffff);
+  --card:var(--tg-theme-section-bg-color,var(--bg));
+  --sep:color-mix(in srgb,var(--hint) 22%,transparent);
+  --ok:#22a55b;--bad:#e5484d;--gold:#f5a524;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg2);color:var(--text);font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif}
+header{position:sticky;top:0;z-index:5;background:var(--bg);padding:14px 16px 10px;border-bottom:1px solid var(--sep)}
+header h1{margin:0;font-size:20px;letter-spacing:.2px}
+header .sub{color:var(--hint);font-size:12.5px;margin-top:2px}
+main{padding:12px 12px 96px}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:6;display:flex;background:var(--bg);border-top:1px solid var(--sep);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+nav button{flex:1;border:0;background:none;color:var(--hint);font:inherit;font-size:11.5px;padding:4px 0;display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer}
+nav button .ic{font-size:21px;line-height:1;filter:grayscale(1);opacity:.75}
+nav button.on{color:var(--btn);font-weight:600}
+nav button.on .ic{filter:none;opacity:1}
+.card{background:var(--card);border-radius:14px;padding:12px 14px;margin-bottom:12px}
+.card h2{font-size:15px;margin:0 0 8px}
+.seg{display:flex;background:var(--bg);border-radius:11px;padding:3px;margin-bottom:12px;gap:3px}
+.seg button{flex:1;border:0;background:none;color:var(--text);font:inherit;font-size:13.5px;padding:7px 4px;border-radius:9px;cursor:pointer}
+.seg button.on{background:var(--btn);color:var(--btntext);font-weight:600}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.kpi{background:var(--card);border-radius:12px;padding:10px;text-align:center}
+.kpi b{display:block;font-size:20px}
+.kpi span{font-size:11.5px;color:var(--hint)}
+.row{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--sep)}
+.row:first-child{border-top:0}
+.row .pl{width:30px;text-align:center;font-weight:700;color:var(--hint)}
+.row .pl.m{font-size:19px}
+.row .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .nm small{display:block;color:var(--hint);font-size:12px}
+.row .sc{font-weight:700}
+.row.me{background:color-mix(in srgb,var(--btn) 12%,transparent);border-radius:10px;padding-left:6px;padding-right:6px}
+.bar{height:5px;border-radius:3px;background:var(--btn);opacity:.55;margin-top:4px}
+.empty{color:var(--hint);text-align:center;padding:24px 8px}
+.rhead{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.rhead .w{color:var(--hint);font-size:12.5px;text-align:right}
+.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:8px}
+.th{position:relative;aspect-ratio:1;border-radius:9px;overflow:hidden;background:var(--bg2);cursor:pointer;border:2px solid transparent}
+.th img{width:100%;height:100%;object-fit:cover;display:block}
+.th.found{border-color:var(--ok)}.th.unfound{border-color:var(--bad)}.th.open{border-color:var(--hint)}
+.th i{position:absolute;left:3px;top:2px;font-style:normal;font-size:11px;font-weight:700;color:#fff;text-shadow:0 1px 2px #000}
+.sheet{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.45);display:none;align-items:flex-end}
+.sheet.on{display:flex}
+.sheet .box{background:var(--bg);width:100%;max-height:88vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px 16px calc(18px + env(safe-area-inset-bottom))}
+.pics{display:flex;gap:6px;overflow-x:auto;margin:0 -4px 10px}
+.pics img{max-height:44vh;max-width:100%;border-radius:12px;flex:none;margin:0 4px;object-fit:contain;background:var(--bg2)}
+.qt{margin:0 0 10px}
+.ans{background:var(--bg2);border-radius:12px;padding:10px 12px;margin-top:8px}
+.ans .a{font-weight:700;color:var(--ok);margin-bottom:4px}
+.ans .a.no{color:var(--bad)}
+.muted{color:var(--hint);font-size:12.5px}
+.btn{display:block;width:100%;border:0;border-radius:12px;background:var(--btn);color:var(--btntext);font:inherit;font-weight:600;padding:12px;margin-top:10px;cursor:pointer}
+.btn.sec{background:var(--bg2);color:var(--text)}
+.btn.sm{display:inline-block;width:auto;padding:7px 11px;margin:0;font-size:13px;border-radius:9px}
+.btns{display:flex;gap:8px}.btns .btn{flex:1}
+input.ans-in{width:100%;border:1px solid var(--sep);background:var(--bg2);color:var(--text);border-radius:12px;padding:12px;font:inherit;outline:none}
+.verdict{font-weight:700;margin-top:10px}
+.verdict.ok{color:var(--ok)}.verdict.near{color:var(--gold)}.verdict.no{color:var(--bad)}
+.tog{display:flex;align-items:center;gap:8px;font-size:13.5px;margin:2px 0 10px;color:var(--hint)}
+.adm .it{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--sep)}
+.adm .it:first-child{border-top:0}
+.adm .it .t{flex:1;min-width:0}
+.adm .it .t small{color:var(--hint);display:block;font-size:12px}
+.note{font-size:12.5px;color:var(--hint);background:var(--bg2);border-radius:10px;padding:8px 10px;margin-bottom:10px}
+</style>
+</head>
+<body>
+<header><h1>Раччўт</h1><div class="sub" id="sub">Yuklanmoqda…</div></header>
+<main id="main"></main>
+<nav id="nav"></nav>
+<div class="sheet" id="sheet"><div class="box" id="sheetbox"></div></div>
+<script>
+const tg = window.Telegram ? Telegram.WebApp : null;
+try { tg && (tg.ready(), tg.expand()); } catch (e) {}
+const ME = (tg && tg.initDataUnsafe && tg.initDataUnsafe.user) || null;
+const MYKEY = ME ? String(ME.username || ME.id).toLowerCase() : null;
+const ADMIN_MODE = new URLSearchParams(location.search).has("admin");
+let D = null, TAB = "reyting", RSEG = "all";
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const haptic = (t) => { try { tg.HapticFeedback.notificationOccurred(t); } catch (e) {} };
+
+/* ---------- javobni tekshirish (bot.py dagi bilan bir xil) ---------- */
+const CYR = {"а":"a","б":"b","в":"v","г":"g","ғ":"g'","д":"d","е":"e","ё":"yo","ж":"j","з":"z","и":"i","й":"y","к":"k","қ":"q","л":"l","м":"m","н":"n","о":"o","п":"p","р":"r","с":"s","т":"t","у":"u","ў":"o'","ф":"f","х":"x","ҳ":"h","ц":"s","ч":"ch","ш":"sh","щ":"sh","ъ":"","ы":"i","ь":"","э":"e","ю":"yu","я":"ya"};
+function norm(s) {
+  s = (s || "").toLowerCase();
+  s = Array.from(s).map(c => (c in CYR ? CYR[c] : c)).join("");
+  s = s.replace(/[ʻʼ‘’`´]/g, "'").replace(/[^a-z0-9' ]+/g, " ");
+  s = s.replace(/w/g, "sh").replace(/c(?!h)/g, "ch");
+  s = s.replace(/'/g, "").replace(/x/g, "h").replace(/q/g, "k");
+  return s.replace(/\s+/g, " ").trim();
+}
+function lev(a, b) {
+  if (a === b) return 0;
+  let prev = Array.from({length: b.length + 1}, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++)
+      cur.push(Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] !== b[j - 1] ? 1 : 0)));
+    prev = cur;
+  }
+  return prev[b.length];
+}
+function fuzzyIn(kw, t) {
+  const L = kw.length; if (L < 6) return false;
+  const allowed = L < 10 ? 1 : 2, lens = L >= 7 ? [L - 1, L, L + 1] : [L, L + 1];
+  const starts = [0]; for (let i = 0; i < t.length; i++) if (t[i] === " ") starts.push(i + 1);
+  for (const s of starts) for (const ln of lens) {
+    const c = t.substr(s, ln); if (c.length === ln && lev(kw, c) <= allowed) return true;
+  }
+  return false;
+}
+const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+function isCorrect(text, answers, fuzzy) {
+  const t = " " + norm(text) + " ";
+  for (let a of answers || []) {
+    const whole = a.startsWith("="); a = norm(a.replace(/^=+/, "")); if (!a) continue;
+    if (whole) { if (new RegExp("(^|[^a-z0-9])" + reEsc(a) + "(?![a-z0-9])").test(t)) return true; }
+    else if (t.includes(a)) return true;
+  }
+  if (fuzzy) for (let a of answers || []) {
+    if (a.startsWith("=")) continue; a = norm(a);
+    if (!a.includes(" ") && fuzzyIn(a, t.trim())) return true;
+  }
+  return false;
+}
+function verdict(text, q) {
+  if (isCorrect(text, q.answers)) return "ok";
+  if (isCorrect(text, q.near)) return "near";
+  if (isCorrect(text, q.answers, true)) return "ok";
+  if (isCorrect(text, q.near, true)) return "near";
+  return "no";
+}
+
+/* ---------- ma'lumot ---------- */
+const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem("rc_" + k)) ?? d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem("rc_" + k, JSON.stringify(v)); } catch (e) {} }
+};
+function allItems() {
+  const out = [];
+  for (const r of D.rounds) r.items.forEach((it, i) => out.push(Object.assign({r: r.r, n: i + 1, date: r.date, label: r.label}, it)));
+  return out;
+}
+function today() {
+  const d = new Date(); const p = (x) => String(x).padStart(2, "0");
+  return p(d.getDate()) + "." + p(d.getMonth() + 1) + "." + d.getFullYear();
+}
+function scores(items) {
+  const m = {};
+  for (const it of items) {
+    if (it.status !== "found") continue;
+    (it.keys || []).forEach((k, i) => {
+      const e = m[k] || (m[k] = {key: k, name: it.solvers[i] || k, ball: 0});
+      e.ball++; e.name = it.solvers[i] || e.name;
+    });
+  }
+  return Object.values(m).sort((a, b) => b.ball - a.ball || a.name.localeCompare(b.name));
+}
+function roundWins() {
+  const w = {};
+  for (const r of D.rounds) {
+    if (!r.done) continue;
+    const s = scores(r.items); if (!s.length) continue;
+    s.filter(e => e.ball === s[0].ball).forEach(e => w[e.key] = (w[e.key] || 0) + 1);
+  }
+  return w;
+}
+
+/* ---------- ko'rinishlar ---------- */
+const TABS = [["reyting", "🏆", "Reyting"], ["arxiv", "🗂", "Arxiv"], ["mashq", "🎯", "Mashq"]];
+function isAdmin() { return D && (ADMIN_MODE || (MYKEY && MYKEY === D.admin)); }
+function drawNav() {
+  const tabs = TABS.concat(isAdmin() ? [["admin", "🛠", "Admin"]] : []);
+  $("#nav").innerHTML = tabs.map(([k, ic, t]) =>
+    `<button class="${k === TAB ? "on" : ""}" data-tab="${k}"><span class="ic">${ic}</span>${t}</button>`).join("");
+  $("#nav").querySelectorAll("button").forEach(b => b.onclick = () => { TAB = b.dataset.tab; render(); window.scrollTo(0, 0); });
+}
+function render() {
+  drawNav();
+  ({reyting: vReyting, arxiv: vArxiv, mashq: vMashq, admin: vAdmin}[TAB] || vReyting)();
+}
+const MED = ["🥇", "🥈", "🥉"];
+function rows(list, max) {
+  if (!list.length) return `<div class="empty">Hali ball olganlar yo'q</div>`;
+  const top = list[0].ball || 1, w = roundWins();
+  let place = 0, prev = null;
+  return list.slice(0, max || 999).map((e, i) => {
+    if (e.ball !== prev) { place = i + 1; prev = e.ball; }
+    const pl = place <= 3 ? `<div class="pl m">${MED[place - 1]}</div>` : `<div class="pl">${place}</div>`;
+    const wins = w[e.key] ? ` · 🏆 ${w[e.key]}` : "";
+    return `<div class="row${e.key === MYKEY ? " me" : ""}">${pl}<div class="nm">${esc(e.name)}<small>${e.ball} ta savol${wins}</small><div class="bar" style="width:${Math.max(6, e.ball / top * 100)}%"></div></div><div class="sc">${e.ball}</div></div>`;
+  }).join("");
+}
+function vReyting() {
+  const items = allItems();
+  const segs = [["all", "Umumiy"], ["today", "Bugun"], ["last", "Oxirgi raund"]];
+  let sel = items, title = "Barcha raundlar";
+  if (RSEG === "today") { sel = items.filter(x => x.date === today()); title = "Bugun · " + today(); }
+  if (RSEG === "last") {
+    const r = [...D.rounds].reverse().find(r => r.done) || D.rounds[D.rounds.length - 1];
+    sel = r ? r.items : []; title = r ? r.label : "—";
+  }
+  const closed = sel.filter(x => x.status !== "open"), found = sel.filter(x => x.status === "found");
+  const sc = scores(sel);
+  let mine = "";
+  if (MYKEY) {
+    const i = sc.findIndex(e => e.key === MYKEY);
+    mine = i >= 0 ? `<div class="card"><h2>Sizning natijangiz</h2>${esc(sc[i].name)}: <b>${sc[i].ball}</b> ball, ${i + 1}-o'rin</div>` : "";
+  }
+  $("#main").innerHTML =
+    `<div class="seg">${segs.map(([k, t]) => `<button class="${k === RSEG ? "on" : ""}" data-s="${k}">${t}</button>`).join("")}</div>
+     <div class="kpis"><div class="kpi"><b>${sel.length}</b><span>savol</span></div>
+     <div class="kpi"><b>${closed.length ? Math.round(found.length / closed.length * 100) : 0}%</b><span>topildi</span></div>
+     <div class="kpi"><b>${sc.length}</b><span>ishtirokchi</span></div></div>
+     ${mine}<div class="card"><h2>${esc(title)}</h2>${rows(sc)}</div>`;
+  $("#main").querySelectorAll(".seg button").forEach(b => b.onclick = () => { RSEG = b.dataset.s; vReyting(); });
+}
+function thumb(it, idx) {
+  const src = it.photos && it.photos[0];
+  return `<div class="th ${it.status}" data-k="${idx}">${src ? `<img loading="lazy" src="${esc(src)}" alt="">` : ""}<i>${it.n}</i></div>`;
+}
+let FLAT = [];
+function vArxiv() {
+  FLAT = allItems();
+  const byR = {}; FLAT.forEach((it, i) => (byR[it.r] = byR[it.r] || []).push(i));
+  const html = [...D.rounds].reverse().map(r => {
+    const s = scores(r.items).filter((e, _, a) => e.ball === a[0].ball);
+    const win = r.done ? (s.length ? "🏆 " + s.map(e => esc(e.name)).join(", ") + " · " + s[0].ball : "G'olib yo'q") : "⏳ davom etmoqda";
+    return `<div class="card"><div class="rhead"><h2>${esc(r.label)}</h2><div class="w">${win}</div></div>
+      <div class="grid">${(byR[r.r] || []).map(i => thumb(FLAT[i], i)).join("")}</div></div>`;
+  }).join("");
+  $("#main").innerHTML = html || `<div class="empty">Hali raundlar yo'q</div>`;
+  $("#main").querySelectorAll(".th").forEach(el => el.onclick = () => openItem(FLAT[+el.dataset.k]));
+}
+function picsHtml(it) {
+  return (it.photos || []).length ? `<div class="pics">${it.photos.map(p => `<img src="${esc(p)}" alt="">`).join("")}</div>` : "";
+}
+function openItem(it) {
+  let body = `<div class="muted">${esc(it.label)} · ${it.n}-savol</div><h2 style="margin:4px 0 10px">${esc(it.title || "")}</h2>${picsHtml(it)}<p class="qt">${esc(it.text)}</p>`;
+  if (it.status === "open") body += `<div class="ans"><div class="a" style="color:var(--hint)">❓ Savol hali ochiq — guruhda javob yozing!</div></div>`;
+  else body += `<div class="ans"><div class="a ${it.status === "found" ? "" : "no"}">${it.status === "found" ? "✅ " + esc((it.solvers || []).join(", ")) : "❌ Topilmadi"}</div>${it.explanation || esc(it.short || "")}</div>`;
+  body += `<button class="btn sec" onclick="closeSheet()">Yopish</button>`;
+  $("#sheetbox").innerHTML = body; $("#sheet").classList.add("on");
+}
+function closeSheet() { $("#sheet").classList.remove("on"); }
+$("#sheet").onclick = (e) => { if (e.target.id === "sheet") closeSheet(); };
+
+/* ---------- yakka mashq ---------- */
+let PQ = null, POOL = [], PDONE = false;
+function buildPool() {
+  const onlyUnfound = store.get("onlyUnfound", false);
+  POOL = allItems().filter(x => x.status !== "open" && x.answers && (!onlyUnfound || x.status === "unfound"));
+  for (let i = POOL.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [POOL[i], POOL[j]] = [POOL[j], POOL[i]]; }
+}
+function nextPractice() { if (!POOL.length) buildPool(); PQ = POOL.pop() || null; PDONE = false; vMashq(); }
+function vMashq() {
+  if (!PQ) { buildPool(); PQ = POOL.pop() || null; }
+  const st = store.get("stat", {ok: 0, all: 0}), onlyUnfound = store.get("onlyUnfound", false);
+  if (!PQ) { $("#main").innerHTML = `<div class="empty">Mashq uchun hali yopilgan savollar yo'q</div>`; return; }
+  $("#main").innerHTML = `
+    <div class="kpis"><div class="kpi"><b>${st.ok}</b><span>to'g'ri</span></div><div class="kpi"><b>${st.all}</b><span>urinish</span></div>
+    <div class="kpi"><b>${st.all ? Math.round(st.ok / st.all * 100) : 0}%</b><span>aniqlik</span></div></div>
+    <label class="tog"><input type="checkbox" id="ouf" ${onlyUnfound ? "checked" : ""}> Faqat guruhda topilmagan savollar</label>
+    <div class="card"><div class="muted">${esc(PQ.label)} · ${PQ.n}-savol</div>${picsHtml(PQ)}<p class="qt">${esc(PQ.text)}</p>
+      <input class="ans-in" id="pin" placeholder="Javobingiz…" autocomplete="off" ${PDONE ? "disabled" : ""}>
+      <div id="pres"></div>
+      <div class="btns" id="pbtns"><button class="btn" id="pchk">Tekshirish</button><button class="btn sec" id="pshow">Javob</button></div>
+    </div>`;
+  $("#ouf").onchange = (e) => { store.set("onlyUnfound", e.target.checked); POOL = []; nextPractice(); };
+  const reveal = (v) => {
+    PDONE = true;
+    const lab = v === "ok" ? `<div class="verdict ok">✅ To'g'ri!</div>` : v === "show" ? "" : `<div class="verdict no">👎 Noto'g'ri</div>`;
+    $("#pres").innerHTML = lab + `<div class="ans">${PQ.explanation || esc(PQ.short || "")}<div class="muted" style="margin-top:6px">Guruhda: ${PQ.status === "found" ? "✅ " + esc(PQ.solvers.join(", ")) : "❌ topilmagan"}</div></div>`;
+    $("#pbtns").innerHTML = `<button class="btn" id="pnext">Keyingi savol →</button>`;
+    $("#pnext").onclick = nextPractice; $("#pin").disabled = true;
+  };
+  const check = () => {
+    const t = $("#pin").value.trim(); if (!t || PDONE) return;
+    const v = verdict(t, PQ);
+    if (v === "near") { haptic("warning"); $("#pres").innerHTML = `<div class="verdict near">👀 Yaqin keldingiz — yana o'ylab ko'ring</div>`; return; }
+    const s = store.get("stat", {ok: 0, all: 0}); s.all++; if (v === "ok") s.ok++; store.set("stat", s);
+    haptic(v === "ok" ? "success" : "error"); reveal(v);
+  };
+  $("#pchk").onclick = check; $("#pin").onkeydown = (e) => { if (e.key === "Enter") check(); };
+  $("#pshow").onclick = () => { const s = store.get("stat", {ok: 0, all: 0}); s.all++; store.set("stat", s); reveal("show"); };
+}
+
+/* ---------- admin ---------- */
+function send(cmd, args, confirmText) {
+  const go = () => {
+    try { tg.sendData(JSON.stringify({cmd, args: args || []})); }
+    catch (e) { tg && tg.showAlert ? tg.showAlert("Buyruq yuborilmadi. Admin panelni botdagi \u00ab🛠 Admin panel\u00bb tugmasi orqali oching.") : alert("Telegram ichida oching"); }
+  };
+  if (confirmText && tg && tg.showConfirm) tg.showConfirm(confirmText, ok => ok && go()); else go();
+}
+function vAdmin() {
+  const cur = D.rounds.length ? D.rounds[D.rounds.length - 1] : null;
+  const curItems = cur && !cur.done ? cur.items : [];
+  const open = curItems.map((it, i) => Object.assign({n: i + 1}, it)).filter(x => x.status === "open");
+  $("#main").innerHTML = `
+    <div class="note">Tugma bosilganda buyruq botga yuboriladi va panel yopiladi. Bu faqat botdagi «🛠 Admin panel» tugmasi orqali ochilganda ishlaydi (botga /panel yozing).</div>
+    <div class="card adm"><h2>Joriy raund · ${curItems.length}/10</h2>
+      <div class="btns"><button class="btn" id="a_savol">➕ Savol berish</button><button class="btn sec" id="a_mund">📌 Mundarija</button></div>
+      ${open.length ? open.map(x => `<div class="it"><div class="t">${x.n}. ${esc(x.title)}<small>❓ ochiq</small></div>
+        <button class="btn sm" data-j="${x.n}">Javob</button><button class="btn sm sec" data-x="${x.n}">❌</button></div>`).join("") : `<div class="muted" style="margin-top:10px">Ochiq savol yo'q</div>`}
+      <button class="btn sec" id="a_yak">🏁 Raundni yakunlash</button></div>
+    <div class="card adm"><h2>Navbat · ${D.queue.length} ta savol</h2>
+      ${D.queue.slice(0, 40).map((q, k) => `<div class="it"><div class="t">${k + 1}. ${esc(q.title)}<small>#${q.i + 1}</small></div>${k ? `<button class="btn sm sec" data-p="${q.i}">↑ Keyingi</button>` : `<span class="muted">keyingi</span>`}</div>`).join("") || `<div class="muted">Navbat bo'sh — yangi savollar qo'shish kerak</div>`}
+    </div>`;
+  $("#a_savol").onclick = () => send("savol");
+  $("#a_mund").onclick = () => send("mundarija");
+  $("#a_yak").onclick = () => send("yakunla", [], "Raundni hozir yakunlab, reyting chiqarilsinmi?");
+  $("#main").querySelectorAll("[data-j]").forEach(b => b.onclick = () => send("javob", [b.dataset.j], b.dataset.j + "-savol javobi e'lon qilinsinmi?"));
+  $("#main").querySelectorAll("[data-x]").forEach(b => b.onclick = () => send("topilmadi", [b.dataset.x], b.dataset.x + "-savol ❌ topilmadi deb belgilansinmi?"));
+  $("#main").querySelectorAll("[data-p]").forEach(b => b.onclick = () => send("tanla", [b.dataset.p]));
+}
+
+/* ---------- ishga tushirish ---------- */
+fetch("data.json?t=" + Date.now()).then(r => r.json()).then(d => {
+  D = d;
+  const t = new Date(d.updated * 1000);
+  $("#sub").textContent = "Viktorina · yangilangan " + t.toLocaleDateString("uz") + " " + t.toTimeString().slice(0, 5);
+  if (ADMIN_MODE && isAdmin()) TAB = "admin";
+  render();
+}).catch(() => { $("#sub").textContent = "Ma'lumot yuklanmadi"; $("#main").innerHTML = `<div class="empty">Ma'lumot hali yuklanmagan. Birozdan keyin qayta oching.</div>`; });
+</script>
+</body>
+</html>
