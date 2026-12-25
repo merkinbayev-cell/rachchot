@@ -101,7 +101,16 @@ input.ans-in{width:100%;border:1px solid var(--sep);background:var(--bg2);color:
 .rc:first-child{border-top:0}
 .rc img{width:46px;height:46px;object-fit:cover;border-radius:9px;flex:none}
 .rc .t{flex:1;min-width:0}.rc .t small{display:block;color:var(--hint);font-size:12px}
-#lhead{position:sticky;top:61px;z-index:4;background:var(--bg2);padding:4px 0 6px}
+#lhead{position:sticky;top:0;z-index:4;background:var(--bg2);padding:6px 0 4px}
+body.live header{display:none}
+body.live main{padding-top:4px}
+.qcard{margin-bottom:8px}
+.qbtns{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:6px}
+.skbtn{border:1px solid var(--hint);background:transparent;color:var(--text);border-radius:14px;padding:5px 10px;font-size:13px;cursor:pointer}
+.skbtn.done{opacity:.55}
+.qcard .mb{max-width:100%}
+.qcard img{max-height:38vh;width:auto;margin:6px auto;display:block}
+.live-top .on{font-size:12px;color:var(--hint);margin-left:6px;font-weight:400}
 #chat{display:flex;flex-direction:column;gap:6px;padding-bottom:70px}
 .msg{display:flex;gap:7px;align-items:flex-end;max-width:92%}
 .msg.me{align-self:flex-end;flex-direction:row-reverse}
@@ -452,30 +461,35 @@ function qTitle(id) {
   return q ? q.n + ". " + q.title : e ? e.n + ". " + e.title : "savol";
 }
 function chatHtml() {
-  const st = L.st, out = [], seenQ = new Set(L.ev.filter(e => e.k === "q").map(e => e.item));
-  for (const q of st.open) if (!seenQ.has(q.id))
-    out.push({t: q.t, html: questionMsg(q.id, q.n, q.title, q.text, (q.photos || []).length, true)});
+  const st = L.st, out = [];
+  const openIds = new Set(st.open.map(q => q.id));
   for (const e of L.ev) {
-    if (e.k === "q") {
-      const open = st.open.some(x => x.id === e.item);
-      out.push({t: e.t, html: questionMsg(e.item, e.n, e.title, e.text, e.np || 0, open)});
-    } else if (e.k === "a") {
+    if (e.k === "a") {
       const mine = ME && e.uid ? e.uid === ME.id : false;
       const icon = e.v === "ok" ? " ✅" : e.v === "near" ? " 👀" : " 👎";
-      const multi = st.open.length > 1 || true;
-      out.push({t: e.t, html: `<div class="msg${mine ? " me" : ""}"><div class="av" style="background:${colorOf(e.name)}">${esc((e.name || "?")[0])}</div><div class="mb${e.v === "ok" ? " okm" : ""}">${mine ? "" : `<div class="nm" style="color:${colorOf(e.name)}">${esc(e.name)}</div>`}${multi ? `<div class="rq">↩ ${esc(qTitle(e.item))}</div>` : ""}${esc(e.text)}${icon}<div class="tt">${e.app ? "📱 " : ""}${hhmm(e.t)}</div></div></div>`});
-      if (e.v === "ok") out.push({t: e.t, html: botMsg(`✅ <b>To'g'ri, ${esc(e.name)}!</b> +1 ball<br>${richExpl(e.explanation) || esc(e.short || "")}<div class="tt">${hhmm(e.t)}</div>`, "okm")});
+      if (e.v === "ok") out.push({t: e.t + 0.5, html: botMsg(`✅ <b>To'g'ri, ${esc(e.name)}!</b> +1 ball<br>${richExpl(e.explanation) || esc(e.short || "")}<div class="tt">${hhmm(e.t)}</div>`, "okm")});
+      out.push({t: e.t, html: `<div class="msg${mine ? " me" : ""}"><div class="av" style="background:${colorOf(e.name)}">${esc((e.name || "?")[0])}</div><div class="mb${e.v === "ok" ? " okm" : ""}">${mine ? "" : `<div class="nm" style="color:${colorOf(e.name)}">${esc(e.name)}</div>`}${openIds.has(e.item) ? "" : `<div class="rq">↩ ${esc(qTitle(e.item))}</div>`}${esc(e.text)}${icon}<div class="tt">${e.app ? "📱 " : ""}${hhmm(e.t)}</div></div></div>`});
     } else if (e.k === "reveal") {
-      out.push({t: e.t, html: botMsg(`⌛ <b>${esc(qTitle(e.item))}</b> — topilmadi.<br>${richExpl(e.explanation) || "Javob: " + esc(e.short || "")}<div class="tt">${hhmm(e.t)}</div>`)});
+      out.push({t: e.t, html: botMsg(`${e.skipped ? "⏭" : "⌛"} <b>${esc(qTitle(e.item))}</b> — ${e.skipped ? "ko'pchilik keyingi savolni so'radi" : "topilmadi"}.<br>${richExpl(e.explanation) || "Javob: " + esc(e.short || "")}<div class="tt">${hhmm(e.t)}</div>`)});
+    } else if (e.k === "skip") {
+      out.push({t: e.t, html: `<div class="sysm">⏭ ${esc(e.name)} keyingi savolni so'radi (${e.n}/${e.need})</div>`});
+    } else if (e.k === "q" && !openIds.has(e.item)) {
+      out.push({t: e.t, html: `<div class="sysm">❓ ${esc(e.n + ". " + (e.title || ""))} — savol berildi ${hhmm(e.t)}</div>`});
     }
   }
-  out.sort((a, b) => a.t - b.t);
-  if (!out.length) return `<div class="sysm">Hali yozishma yo'q</div>`;
-  return out.map(x => x.html).join("");
+  out.sort((a, b) => b.t - a.t);   // eng yangisi tepada
+  const top = st.open.map(q => `<div class="qcard">${questionMsg(q.id, q.n, q.title, q.text, (q.photos || []).length, true)}</div>`).join("");
+  return top + (out.length ? out.map(x => x.html).join("") : `<div class="sysm">Hali javob yozilmadi — birinchi bo'ling!</div>`);
 }
 function questionMsg(id, n, title, text, np, open) {
   const imgs = Array.from({length: np}, (_, k) => { const s = src("fb:" + id + ":" + k); return s ? `<img src="${esc(s)}" alt="">` : ""; }).join("");
-  return botMsg(`<b>❓ ${n}. ${esc(title || "")}</b>${imgs}<div>${esc(text || "")}</div>${open ? `<span class="rbtn" data-target="${id}">↩ Javob berish</span>` : `<div class="muted">yopilgan</div>`}`);
+  return botMsg(`<b>❓ ${n}. ${esc(title || "")}</b>${imgs}<div>${esc(text || "")}</div>${open ? `<div class="qbtns"><span class="rbtn" data-target="${id}">↩ Javob berish</span>${skipBtn(id)}</div>` : `<div class="muted">yopilgan</div>`}`);
+}
+function skipBtn(id) {
+  const st = L.st, need = st && st.skip_need, q = st && st.open.find(x => x.id === id);
+  if (!need || !q || !INIT) return "";
+  const mine = (L.skipped || {})[id];
+  return `<button class="skbtn${mine ? " done" : ""}" data-skip="${id}"${mine ? " disabled" : ""}>⏭ Keyingi savol ${q.skip || 0}/${need}</button>`;
 }
 let TARGET = null;
 function drawLive() {
@@ -491,7 +505,7 @@ function drawLive() {
   const chips = st.scores.length ? `<div class="chips">${st.scores.map((e, i) => `<div class="chip">${MED[i] || ""}${esc(e.name)}<b>${e.ball}</b></div>`).join("")}</div>` : "";
   const canQ = st.can_savol && INIT;
   const on = st.online || [];
-  $("#lhead").innerHTML = `<div class="live-top"><b>${esc(st.label)} · ${st.count}/${st.size}</b><span class="st"><span class="dot${L.fail ? " off" : ""}"></span>${L.fail ? "aloqa uzildi" : "jonli"}${canQ ? ` &nbsp;<button class="btn sm" id="lsavol">➕ Savol</button>` : ""}</span></div>${on.length ? `<div class="muted" style="margin:-4px 0 6px">🟢 Onlayn (${on.length}): ${esc(on.join(", "))}</div>` : ""}${chips}`;
+  $("#lhead").innerHTML = `<div class="live-top"><b>${esc(st.label.replace(/^.*· /, ""))} · ${st.count}/${st.size}${on.length ? `<span class="on" title="${esc(on.join(", "))}">🟢 ${on.length} onlayn</span>` : ""}</b><span class="st"><span class="dot${L.fail ? " off" : ""}"></span>${L.fail ? "aloqa uzildi" : "jonli"}${canQ ? ` &nbsp;<button class="btn sm" id="lsavol">➕ Savol</button>` : ""}</span></div>`;
   const ch = $("#chat"), atBottom = window.innerHeight + window.scrollY >= document.body.scrollHeight - 120;
   ch.innerHTML = chatHtml() + (!st.open.length ? `<div class="sysm">${esc(st.count >= st.size ? "Raund tugadi — reyting guruhda 🏆" : canQ ? "Ochiq savol yo'q — ➕ Savol tugmasini bosing" : (st.why || "Ochiq savol yo'q"))}</div>` : "");
   if (!st.open.some(q => q.id === TARGET)) TARGET = st.open.length ? st.open[st.open.length - 1].id : null;
@@ -503,7 +517,8 @@ function drawLive() {
   }
   ch.querySelectorAll("[data-target]").forEach(b => b.onclick = () => { TARGET = +b.dataset.target; drawLive(); const i = $("#cin"); i && i.focus(); });
   const sv = $("#lsavol"); if (sv) sv.onclick = callSavol;
-  if (atBottom || L.scrollOnce) { window.scrollTo(0, document.body.scrollHeight); L.scrollOnce = false; }
+  ch.querySelectorAll("[data-skip]").forEach(b => b.onclick = () => callSkip(+b.dataset.skip, b));
+  if (L.scrollOnce) { window.scrollTo(0, 0); L.scrollOnce = false; }
 }
 async function request(type, body) {
   if (MODE() === "api") {
@@ -537,6 +552,15 @@ async function sendAns() {
   } catch (e) { inp.value = text; inp.placeholder = "Yuborilmadi, qayta urinib ko'ring"; }
   L.sending = false; L.scrollOnce = true;
   if (MODE() === "api") poll(); else drawLive();
+}
+async function callSkip(id, b) {
+  if (L.skipping) return; L.skipping = true; if (b) b.disabled = true;
+  try {
+    const r = await request("skip", {item: id});
+    if (r.ok) { (L.skipped = L.skipped || {})[id] = true; haptic("success"); }
+    else { const m = r.why || r.e || "Hozir mumkin emas"; if (/ovoz bergansiz/.test(m)) (L.skipped = L.skipped || {})[id] = true; tg && tg.showAlert ? tg.showAlert(m) : alert(m); }
+  } catch (e) {}
+  L.skipping = false; drawLive();
 }
 async function callSavol() {
   try {
