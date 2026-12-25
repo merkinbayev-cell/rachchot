@@ -359,26 +359,47 @@ function vMashq() {
 
 /* ---------- admin ---------- */
 function send(cmd, args, confirmText) {
-  const go = () => {
+  const go = async () => {
+    if (MODE() === "fb" && INIT) {         // Firebase orqali — mini app yopilmaydi
+      const r = await request("admin", {cmd, args: args || []}).catch(() => ({e: "Yuborilmadi"}));
+      const m = r.ok ? (r.msg || "✅ Bajarildi") : (r.why || r.e || "Bajarilmadi");
+      haptic(r.ok ? "success" : "error");
+      if (tg && tg.showAlert) tg.showAlert(m); else alert(m);
+      L.admHtml = null; L.admFetch = 0; if (TAB === "admin") vAdmin();
+      return;
+    }
     try { tg.sendData(JSON.stringify({cmd, args: args || []})); }
     catch (e) { tg && tg.showAlert ? tg.showAlert("Buyruq yuborilmadi. Admin panelni botdagi \u00ab🛠 Admin panel\u00bb tugmasi orqali oching.") : alert("Telegram ichida oching"); }
   };
   if (confirmText && tg && tg.showConfirm) tg.showConfirm(confirmText, ok => ok && go()); else go();
 }
 function vAdmin() {
+  if (MODE() === "fb") startFb();            // panel ham jonli holatdan yangilanadi
+  const now = Date.now();
+  if (!L.admFetch || now - L.admFetch > 20000) {   // navbat uchun data.json ni qayta olamiz
+    L.admFetch = now;
+    fetch("data.json?t=" + now, {cache: "no-store"}).then(r => r.json()).then(d => { D = d; L.admHtml = null; const t = new Date(d.updated * 1000);
+      $("#sub").textContent = "Viktorina · yangilangan " + t.toLocaleDateString("uz") + " " + t.toTimeString().slice(0, 5);
+      if (TAB === "admin") vAdmin(); }).catch(() => {});
+  }
+  const st = L.st;
   const cur = D.rounds.length ? D.rounds[D.rounds.length - 1] : null;
-  const curItems = cur && !cur.done ? cur.items : [];
-  const open = curItems.map((it, i) => Object.assign({n: i + 1}, it)).filter(x => x.status === "open");
-  $("#main").innerHTML = `
-    <div class="note">Tugma bosilganda buyruq botga yuboriladi va panel yopiladi. Bu faqat botdagi «🛠 Admin panel» tugmasi orqali ochilganda ishlaydi (botga /panel yozing).</div>
+  const curItems = st ? Array.from({length: st.count}) : (cur && !cur.done ? cur.items : []);
+  const open = st ? st.open.map(q => ({n: q.n, title: q.title}))
+                  : curItems.map((it, i) => Object.assign({n: i + 1}, it)).filter(x => x.status === "open");
+  const queue = st && st.next !== undefined ? D.queue.filter(q => q.i >= st.next) : D.queue;
+  const html = `
+    <div class="note">Tugma bosilganda buyruq botga yuboriladi — mini app yopilmaydi, natija shu yerda ko'rinadi.</div>
     <div class="card adm"><h2>Joriy raund · ${curItems.length}/10</h2>
       <div class="btns"><button class="btn" id="a_savol">➕ Savol berish</button><button class="btn sec" id="a_mund">📌 Mundarija</button></div>
       ${open.length ? open.map(x => `<div class="it"><div class="t">${x.n}. ${esc(x.title)}<small>❓ ochiq</small></div>
         <button class="btn sm" data-j="${x.n}">Javob</button><button class="btn sm sec" data-x="${x.n}">❌</button></div>`).join("") : `<div class="muted" style="margin-top:10px">Ochiq savol yo'q</div>`}
       <button class="btn sec" id="a_yak">🏁 Raundni yakunlash</button></div>
-    <div class="card adm"><h2>Navbat · ${D.queue.length} ta savol</h2>
-      ${D.queue.slice(0, 40).map((q, k) => `<div class="it"><div class="t">${k + 1}. ${esc(q.title)}<small>#${q.i + 1}</small></div>${k ? `<button class="btn sm sec" data-p="${q.i}">↑ Keyingi</button>` : `<span class="muted">keyingi</span>`}</div>`).join("") || `<div class="muted">Navbat bo'sh — yangi savollar qo'shish kerak</div>`}
+    <div class="card adm"><h2>Navbat · ${queue.length} ta savol</h2>
+      ${queue.slice(0, 40).map((q, k) => `<div class="it"><div class="t">${k + 1}. ${esc(q.title)}<small>#${q.i + 1}</small></div>${k ? `<button class="btn sm sec" data-p="${q.i}">↑ Keyingi</button>` : `<span class="muted">keyingi</span>`}</div>`).join("") || `<div class="muted">Navbat bo'sh — yangi savollar qo'shish kerak</div>`}
     </div>`;
+  if (L.admHtml === html && $("#a_savol")) return;
+  L.admHtml = html; $("#main").innerHTML = html;
   $("#a_savol").onclick = () => send("savol");
   $("#a_mund").onclick = () => send("mundarija");
   $("#a_yak").onclick = () => send("yakunla", [], "Raundni hozir yakunlab, reyting chiqarilsinmi?");
@@ -403,6 +424,7 @@ function gotState(st, replaceEvents) {
   const nowOpen = st.open.map(x => x.id).join(",");
   if (prevOpen !== null && nowOpen !== prevOpen) haptic("warning");
   drawLive();
+  if (TAB === "admin") vAdmin();
 }
 function ping() {
   if (!INIT || MODE() !== "fb") return;
@@ -549,21 +571,27 @@ async function request(type, body) {
   }
   return {v: "err", e: "Bot javob bermadi — u o'chiq bo'lishi mumkin"};
 }
+function clearInput(inp) {
+  // Android klaviaturasi yozilayotgan so'zni eslab qoladi — fokusni bir lahza olib, maydonni tozalaymiz
+  const had = document.activeElement === inp;
+  inp.blur(); inp.value = "";
+  if (had) setTimeout(() => { inp.value = ""; inp.focus(); }, 30);
+}
 async function sendAns() {
   const inp = $("#cin"); if (!inp || L.sending || TARGET === null) return;
   const text = inp.value.trim(); if (!text) return;
   const id = TARGET;
-  L.sending = true; inp.value = ""; inp.placeholder = "⏳ tekshirilmoqda…";
+  L.sending = true; clearInput(inp); inp.placeholder = "⏳ tekshirilmoqda…";
   const pend = {text}; (L.pend = L.pend || []).push(pend); L.scrollOnce = true; drawLive();
   try {
     const r = await request("answer", {item: id, id, text});
     haptic(r.v === "ok" ? "success" : r.v === "near" ? "warning" : "error");
     const m = {near: "👀 Yaqin keldingiz!", late: "😴 Kech qoldingiz" + (r.solver ? " — " + r.solver + " topdi" : ""), err: r.e}[r.v];
     if (m && tg && tg.showAlert && r.v !== "near") tg.showAlert(m);
-    if (r.v === "near") { inp.value = text; inp.placeholder = "👀 Yaqin keldingiz!"; }
+    if (r.v === "near") inp.placeholder = "👀 Yaqin keldingiz! Yana urinib ko'ring…";
     else inp.placeholder = r.v === "ok" ? "✅ To'g'ri! Keyingi savolni kuting…" : "Javob yozing…";
-    if (r.v === "err") inp.value = text;
-  } catch (e) { inp.value = text; inp.placeholder = "Yuborilmadi, qayta urinib ko'ring"; }
+    if (r.v === "err" && !inp.value) inp.value = text;
+  } catch (e) { if (!inp.value) inp.value = text; inp.placeholder = "Yuborilmadi, qayta urinib ko'ring"; }
   L.pend = (L.pend || []).filter(x => x !== pend);
   L.sending = false; L.scrollOnce = true;
   if (MODE() === "api") poll(); else drawLive();
