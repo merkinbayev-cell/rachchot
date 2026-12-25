@@ -101,6 +101,25 @@ input.ans-in{width:100%;border:1px solid var(--sep);background:var(--bg2);color:
 .rc:first-child{border-top:0}
 .rc img{width:46px;height:46px;object-fit:cover;border-radius:9px;flex:none}
 .rc .t{flex:1;min-width:0}.rc .t small{display:block;color:var(--hint);font-size:12px}
+#lhead{position:sticky;top:61px;z-index:4;background:var(--bg2);padding:4px 0 6px}
+#chat{display:flex;flex-direction:column;gap:6px;padding-bottom:70px}
+.msg{display:flex;gap:7px;align-items:flex-end;max-width:92%}
+.msg.me{align-self:flex-end;flex-direction:row-reverse}
+.av{width:30px;height:30px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;color:#fff}
+.mb{background:var(--card);border-radius:16px 16px 16px 5px;padding:7px 11px;font-size:14.5px;line-height:1.35;min-width:60px;box-shadow:0 1px 1px rgba(0,0,0,.06)}
+.msg.me .mb{background:color-mix(in srgb,var(--btn) 22%,var(--card));border-radius:16px 16px 5px 16px}
+.mb .nm{font-size:12.5px;font-weight:700;margin-bottom:1px}
+.mb .rq{font-size:12px;border-left:2px solid var(--btn);padding-left:6px;color:var(--hint);margin-bottom:3px}
+.mb .tt{font-size:11px;color:var(--hint);text-align:right;margin-top:2px}
+.mb.bot{border:1px solid var(--sep)}
+.mb.okm{border:1px solid var(--ok)}
+.mb img{max-width:100%;border-radius:10px;margin:4px 0;display:block}
+.mb .rbtn{display:inline-block;margin-top:6px;font-size:13px;color:var(--link);cursor:pointer;font-weight:600}
+.sysm{align-self:center;font-size:12px;color:var(--hint);background:var(--card);border-radius:12px;padding:3px 10px}
+#ibar{position:fixed;left:0;right:0;bottom:calc(58px + env(safe-area-inset-bottom));z-index:5;background:var(--bg);border-top:1px solid var(--sep);padding:6px 10px}
+#ibar .tg{font-size:12px;color:var(--link);margin:0 0 4px 4px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ibar .sendrow input{border-radius:20px;padding:10px 14px}
+#ibar .sendrow .btn{border-radius:50%;width:42px;height:42px;padding:0;flex:none}
 </style>
 </head>
 <body>
@@ -218,6 +237,7 @@ function drawNav() {
 function render() {
   drawNav();
   if (TAB !== "jonli") stopLive();
+  document.body.classList.toggle("live", TAB === "jonli");
   ({jonli: vJonli, reyting: vReyting, arxiv: vArxiv, mashq: vMashq, admin: vAdmin}[TAB] || vReyting)();
 }
 const MED = ["🥇", "🥈", "🥉"];
@@ -393,7 +413,7 @@ async function poll() {
 }
 function vJonli() {
   if (!MODE()) { $("#main").innerHTML = `<div class="empty">🔴 Jonli o'yin hozir ishlamayapti (bot o'chiq bo'lishi mumkin).<br><br>Savollar guruhda davom etadi.</div>`; return; }
-  if (!L.st) $("#main").innerHTML = `<div class="empty">Ulanmoqda…</div>`; else drawLive();
+  $("#main").innerHTML = `<div class="empty">Ulanmoqda…</div>`; L.scrollOnce = true; if (L.st) drawLive();
   if (MODE() === "fb") startFb(); else poll();
 }
 function mm(sec) { return Math.max(0, Math.round(sec / 60)) + " daq"; }
@@ -412,42 +432,70 @@ function src(p) {
   return "";
 }
 function imgTag(p, cls) { const s = src(p); return s ? `<img ${cls || ""} src="${esc(s)}" alt="">` : `<div class="th" style="aspect-ratio:4/3;max-width:100%"></div>`; }
-function bubbles(id) {
-  return L.ev.filter(e => e.item === id && e.k === "a").slice(-30).map(e => {
-    const icon = e.v === "ok" ? "✅" : e.v === "near" ? "👀" : "👎";
-    const mine = ME && e.uid ? e.uid === ME.id : (L.st && L.st.me && e.name === L.st.me);
-    return `<div class="bub${mine ? " mine" : ""}${e.v === "ok" ? " ok" : ""}"><div class="who">${esc(e.name)}${e.app ? " 📱" : ""}</div>${esc(e.text)} ${icon}</div>`;
-  }).join("");
+const COLORS = ["#e17076", "#7bc862", "#65aadd", "#a695e7", "#ee7aae", "#6ec9cb", "#faa774", "#f2b33d"];
+function colorOf(s) { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return COLORS[h % COLORS.length]; }
+function richExpl(x) { return esc((x || "").replace(/<(?!\/?(b|i)>)[^>]+>/g, "")).replace(/&lt;(\/?)(b|i)&gt;/g, "<$1$2>"); }
+function hhmm(t) { const d = new Date((t || 0) * 1000); return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); }
+function botMsg(inner, cls) {
+  return `<div class="msg"><div class="av" style="background:#2a7fd4">🤖</div><div class="mb bot ${cls || ""}"><div class="nm" style="color:#2a7fd4">Раччўт</div>${inner}</div></div>`;
 }
+function qTitle(id) {
+  const st = L.st; const q = st && (st.open.find(x => x.id === id) || st.recent.find(x => x.id === id));
+  const e = L.ev.find(x => x.k === "q" && x.item === id);
+  return q ? q.n + ". " + q.title : e ? e.n + ". " + e.title : "savol";
+}
+function chatHtml() {
+  const st = L.st, out = [], seenQ = new Set(L.ev.filter(e => e.k === "q").map(e => e.item));
+  for (const q of st.open) if (!seenQ.has(q.id))
+    out.push({t: q.t, html: questionMsg(q.id, q.n, q.title, q.text, (q.photos || []).length, true)});
+  for (const e of L.ev) {
+    if (e.k === "q") {
+      const open = st.open.some(x => x.id === e.item);
+      out.push({t: e.t, html: questionMsg(e.item, e.n, e.title, e.text, e.np || 0, open)});
+    } else if (e.k === "a") {
+      const mine = ME && e.uid ? e.uid === ME.id : false;
+      const icon = e.v === "ok" ? " ✅" : e.v === "near" ? " 👀" : " 👎";
+      const multi = st.open.length > 1 || true;
+      out.push({t: e.t, html: `<div class="msg${mine ? " me" : ""}"><div class="av" style="background:${colorOf(e.name)}">${esc((e.name || "?")[0])}</div><div class="mb${e.v === "ok" ? " okm" : ""}">${mine ? "" : `<div class="nm" style="color:${colorOf(e.name)}">${esc(e.name)}</div>`}${multi ? `<div class="rq">↩ ${esc(qTitle(e.item))}</div>` : ""}${esc(e.text)}${icon}<div class="tt">${e.app ? "📱 " : ""}${hhmm(e.t)}</div></div></div>`});
+      if (e.v === "ok") out.push({t: e.t, html: botMsg(`✅ <b>To'g'ri, ${esc(e.name)}!</b> +1 ball<br>${richExpl(e.explanation) || esc(e.short || "")}<div class="tt">${hhmm(e.t)}</div>`, "okm")});
+    } else if (e.k === "reveal") {
+      out.push({t: e.t, html: botMsg(`⌛ <b>${esc(qTitle(e.item))}</b> — topilmadi.<br>${richExpl(e.explanation) || "Javob: " + esc(e.short || "")}<div class="tt">${hhmm(e.t)}</div>`)});
+    }
+  }
+  out.sort((a, b) => a.t - b.t);
+  if (!out.length) return `<div class="sysm">Hali yozishma yo'q</div>`;
+  return out.map(x => x.html).join("");
+}
+function questionMsg(id, n, title, text, np, open) {
+  const imgs = Array.from({length: np}, (_, k) => { const s = src("fb:" + id + ":" + k); return s ? `<img src="${esc(s)}" alt="">` : ""; }).join("");
+  return botMsg(`<b>❓ ${n}. ${esc(title || "")}</b>${imgs}<div>${esc(text || "")}</div>${open ? `<span class="rbtn" data-target="${id}">↩ Javob berish</span>` : `<div class="muted">yopilgan</div>`}`);
+}
+let TARGET = null;
 function drawLive() {
   if (TAB !== "jonli") return;
   const st = L.st;
   if (!st) { $("#main").innerHTML = `<div class="empty">${L.fail ? "🔴 Botga ulanib bo'lmadi. Bot ishlayotganini tekshiring." : "Ulanmoqda…"}</div>`; return; }
-  const ae = document.activeElement, focusId = ae && ae.dataset ? ae.dataset.in : null;
-  document.querySelectorAll("input[data-in]").forEach(i => L.drafts[i.dataset.in] = i.value);
-  const now = MODE() === "fb" ? Math.floor(Date.now() / 1000) : st.now;
+  if (!$("#chat")) {
+    $("#main").innerHTML = `<div id="lhead"></div><div id="chat"></div><div id="ibar"></div>`;
+    $("#ibar").innerHTML = INIT ? `<div class="tg" id="tgt"></div><div class="sendrow"><input class="ans-in" id="cin" placeholder="Javob yozing…" autocomplete="off" enterkeyhint="send"><button class="btn" id="csend">➤</button></div>`
+                                : `<div class="muted" style="padding:8px">Javob yozish uchun mini appni Telegram ichida oching.</div>`;
+    if (INIT) { $("#cin").onkeydown = (e) => { if (e.key === "Enter") sendAns(); }; $("#csend").onclick = () => sendAns(); }
+  }
   const chips = st.scores.length ? `<div class="chips">${st.scores.map((e, i) => `<div class="chip">${MED[i] || ""}${esc(e.name)}<b>${e.ball}</b></div>`).join("")}</div>` : "";
-  const open = st.open.map(q => `
-    <div class="card lq"><div class="qh"><h2>${q.n}. ${esc(q.title)}</h2><span class="tm">⏱ ${mm(st.limit_min * 60 - (now - q.t))} qoldi</span></div>
-      ${(q.photos || []).length ? `<div class="pics">${q.photos.map(p => imgTag(p)).join("")}</div>` : ""}
-      <p class="qt">${esc(q.text)}</p>
-      <div class="feed" id="feed${q.id}">${bubbles(q.id)}</div>
-      ${INIT ? `<div class="sendrow"><input class="ans-in" data-in="${q.id}" placeholder="Javobingiz…" autocomplete="off" enterkeyhint="send"><button class="btn" data-send="${q.id}">➤</button></div>`
-             : `<div class="muted">Javob yozish uchun mini appni Telegram ichida oching.</div>`}
-      <div class="flash" id="fl${q.id}">${L.flash[q.id] || ""}</div></div>`).join("");
-  const none = !st.open.length ? `<div class="card" style="text-align:center"><div class="muted" style="margin-bottom:6px">Hozir ochiq savol yo'q</div>
-      ${st.can_savol && INIT ? `<button class="btn" id="lsavol">➕ Yangi savol chaqirish</button>` : `<div class="muted">${esc(st.count >= st.size ? "Raund tugadi — reyting guruhda." : (st.why || ""))}</div>`}</div>` : "";
-  const more = st.open.length && st.can_savol && INIT ? `<button class="btn sec" id="lsavol">➕ Yana savol chaqirish</button>` : "";
-  const recent = st.recent.length ? `<div class="card"><h2>Oxirgi javoblar</h2>${st.recent.map(r => `<div class="rc">${r.photo && src(r.photo) ? `<img src="${esc(src(r.photo))}" alt="">` : ""}<div class="t"><b>${r.n}. ${esc(r.short)}</b><small>${r.status === "found" ? "✅ " + esc(r.solver) : "❌ topilmadi"}</small></div></div>`).join("")}</div>` : "";
-  $("#main").innerHTML = `<div class="live-top"><b>${esc(st.label)} · ${st.count}/${st.size}</b><span class="st"><span class="dot${L.fail ? " off" : ""}"></span>${L.fail ? "aloqa uzildi" : "jonli"}</span></div>${chips}${open}${none}${more}${recent}`;
-  document.querySelectorAll("input[data-in]").forEach(i => {
-    i.value = L.drafts[i.dataset.in] || "";
-    i.onkeydown = (e) => { if (e.key === "Enter") sendAns(+i.dataset.in); };
-    if (focusId === i.dataset.in) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
-  });
-  document.querySelectorAll("[data-send]").forEach(b => b.onclick = () => sendAns(+b.dataset.send));
-  st.open.forEach(q => { const f = $("#feed" + q.id); if (f) f.scrollTop = f.scrollHeight; });
+  const canQ = st.can_savol && INIT;
+  $("#lhead").innerHTML = `<div class="live-top"><b>${esc(st.label)} · ${st.count}/${st.size}</b><span class="st"><span class="dot${L.fail ? " off" : ""}"></span>${L.fail ? "aloqa uzildi" : "jonli"}${canQ ? ` &nbsp;<button class="btn sm" id="lsavol">➕ Savol</button>` : ""}</span></div>${chips}`;
+  const ch = $("#chat"), atBottom = window.innerHeight + window.scrollY >= document.body.scrollHeight - 120;
+  ch.innerHTML = chatHtml() + (!st.open.length ? `<div class="sysm">${esc(st.count >= st.size ? "Raund tugadi — reyting guruhda 🏆" : canQ ? "Ochiq savol yo'q — ➕ Savol tugmasini bosing" : (st.why || "Ochiq savol yo'q"))}</div>` : "");
+  if (!st.open.some(q => q.id === TARGET)) TARGET = st.open.length ? st.open[st.open.length - 1].id : null;
+  const tg_ = $("#tgt");
+  if (tg_) {
+    tg_.textContent = TARGET !== null ? "↩ " + qTitle(TARGET) + (st.open.length > 1 ? "  (almashtirish uchun bosing)" : "") : "Ochiq savol yo'q";
+    tg_.onclick = () => { if (st.open.length > 1) { const i = st.open.findIndex(q => q.id === TARGET); TARGET = st.open[(i + 1) % st.open.length].id; drawLive(); } };
+    $("#cin").disabled = TARGET === null;
+  }
+  ch.querySelectorAll("[data-target]").forEach(b => b.onclick = () => { TARGET = +b.dataset.target; drawLive(); const i = $("#cin"); i && i.focus(); });
   const sv = $("#lsavol"); if (sv) sv.onclick = callSavol;
+  if (atBottom || L.scrollOnce) { window.scrollTo(0, document.body.scrollHeight); L.scrollOnce = false; }
 }
 async function request(type, body) {
   if (MODE() === "api") {
@@ -465,19 +513,22 @@ async function request(type, body) {
   }
   return {v: "err", e: "Bot javob bermadi — u o'chiq bo'lishi mumkin"};
 }
-async function sendAns(id) {
-  const inp = document.querySelector(`input[data-in="${id}"]`); if (!inp || L.sending) return;
+async function sendAns() {
+  const inp = $("#cin"); if (!inp || L.sending || TARGET === null) return;
   const text = inp.value.trim(); if (!text) return;
-  L.sending = true; L.flash[id] = "⏳"; L.drafts[id] = text; drawLive();
+  const id = TARGET;
+  L.sending = true; inp.value = ""; inp.placeholder = "⏳ yuborilmoqda…";
   try {
     const r = await request("answer", {item: id, id, text});
-    L.flash[id] = {ok: "✅ To'g'ri! Ball sizniki 🎉", near: "👀 Yaqin keldingiz", no: "👎 Noto'g'ri", late: "😴 Kech qoldingiz" + (r.solver ? " — " + r.solver + " topdi" : "")}[r.v] || (r.e || "");
     haptic(r.v === "ok" ? "success" : r.v === "near" ? "warning" : "error");
-    L.drafts[id] = r.v === "near" || r.v === "err" ? text : "";
-    if (r.v === "ok" && tg && tg.showPopup) tg.showPopup({title: "✅ To'g'ri!", message: (r.explanation || "").replace(/<[^>]+>/g, "").slice(0, 250)});
-  } catch (e) { L.flash[id] = "Yuborilmadi, qayta urinib ko'ring"; }
-  L.sending = false;
-  drawLive(); if (MODE() === "api") poll();
+    const m = {near: "👀 Yaqin keldingiz!", late: "😴 Kech qoldingiz" + (r.solver ? " — " + r.solver + " topdi" : ""), err: r.e}[r.v];
+    if (m && tg && tg.showAlert && r.v !== "near") tg.showAlert(m);
+    if (r.v === "near") { inp.value = text; inp.placeholder = "👀 Yaqin keldingiz!"; }
+    else inp.placeholder = r.v === "ok" ? "✅ To'g'ri! Keyingi savolni kuting…" : "Javob yozing…";
+    if (r.v === "err") inp.value = text;
+  } catch (e) { inp.value = text; inp.placeholder = "Yuborilmadi, qayta urinib ko'ring"; }
+  L.sending = false; L.scrollOnce = true;
+  if (MODE() === "api") poll(); else drawLive();
 }
 async function callSavol() {
   try {
